@@ -61,3 +61,25 @@ test('manager cannot see accounts leads', async () => {
     await t.close();
   }
 });
+
+
+
+
+test('notes written before migration 003 still show their text', async () => {
+  const { openDb, migrate } = await import('../server/db.js');
+  const db = openDb(':memory:');
+  db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  for (const file of ['001_init.sql', '002_notes.sql']) {
+    const { readFileSync } = await import('node:fs');
+    db.exec(readFileSync(`server/migrations/${file}`, 'utf8'));
+    db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(file, 'x');
+  }
+  db.prepare("INSERT INTO users (id, name, email, role, team) VALUES (1, 'A', 'a@mail.example', 'admin', 'sales')").run();
+  db.prepare("INSERT INTO leads (id, name, email, message, team) VALUES (1, 'L', 'l@mail.example', 'm', 'sales')").run();
+  db.prepare("INSERT INTO notes (lead_id, author_id, body) VALUES (1, 1, 'old note text')").run();
+
+  migrate(db);
+
+  const note = db.prepare('SELECT content FROM notes WHERE lead_id = 1').get();
+  assert.equal(note.content, 'old note text');
+});
