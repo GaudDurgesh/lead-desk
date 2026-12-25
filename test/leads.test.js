@@ -38,3 +38,26 @@ test('admin can list leads', async () => {
   assert.equal(res.body.length, 1);
   await t.close();
 });
+
+test('manager cannot see accounts leads', async () => {
+  const t = await startTestServer();
+  try {
+    addUser(t.db, { id: 2, role: 'manager', team: 'sales' });
+    addUser(t.db, { id: 3, role: 'manager', team: 'accounts' });
+
+    t.db.prepare("INSERT INTO leads (name, email, message, team) VALUES ('Sales Lead', 's@mail.example', 'Hi', 'sales')").run();
+    const accountsLead = t.db
+      .prepare("INSERT INTO leads (name, email, message, team) VALUES ('Accounts Lead', 'a@mail.example', 'Hi', 'accounts')")
+      .run();
+
+    const list = await t.request('/api/leads', { userId: 2 });
+    assert.equal(list.status, 200);
+    assert.equal(list.body.length, 1);
+    assert.equal(list.body[0].team, 'sales');
+
+    const detail = await t.request(`/api/leads/${accountsLead.lastInsertRowid}`, { userId: 2 });
+    assert.equal(detail.status, 404);
+  } finally {
+    await t.close();
+  }
+});
