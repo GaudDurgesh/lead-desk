@@ -135,3 +135,31 @@ test('leads today survives a server restart and resets at IST midnight', async (
     await t.close();
   }
 });
+
+
+test('lead list uses a fixed number of queries, not one per lead', async () => {
+  const t = await startTestServer();
+  try {
+    addUser(t.db, { id: 1, role: 'admin', team: 'sales' });
+    const insertLead = t.db.prepare("INSERT INTO leads (name, email, message, team, owner_id) VALUES ('N', 'n@mail.example', 'm', 'sales', 1)");
+    const insertNote = t.db.prepare("INSERT INTO notes (lead_id, author_id, body, content) VALUES (?, 1, 'x', 'x')");
+    for (let i = 0; i < 300; i++) {
+      const { lastInsertRowid } = insertLead.run();
+      insertNote.run(lastInsertRowid);
+    }
+
+    let queries = 0;
+    const original = t.db.prepare.bind(t.db);
+    t.db.prepare = (sql) => {
+      queries += 1;
+      return original(sql);
+    };
+
+    const res = await t.request('/api/leads', { userId: 1 });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.length, 300);
+    assert.ok(queries < 10, `expected fewer than 10 queries, got ${queries}`);
+  } finally {
+    await t.close();
+  }
+});
