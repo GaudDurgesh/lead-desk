@@ -83,3 +83,17 @@ test('notes written before migration 003 still show their text', async () => {
   const note = db.prepare('SELECT content FROM notes WHERE lead_id = 1').get();
   assert.equal(note.content, 'old note text');
 });
+
+test('the same enquiry submitted twice creates one lead and one email', async () => {
+  const t = await startTestServer();
+  try {
+    const body = { name: 'Pat', email: 'pat@mail.example', message: 'Hi', submission_id: 'form-abc-1' };
+    await t.request('/api/leads', { method: 'POST', body });
+    await t.request('/api/leads', { method: 'POST', body });
+
+    assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 1);
+    assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n, 1);
+  } finally {
+    await t.close();
+  }
+});
