@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestServer, addUser } from './helpers.js';
+import { digestWindow } from '../server/lib/digest.js';
 
 test('health check responds', async () => {
   const t = await startTestServer();
@@ -96,4 +97,12 @@ test('the same enquiry submitted twice creates one lead and one email', async ()
   } finally {
     await t.close();
   }
+});
+
+
+test('daily summary window starts at IST midnight, whatever the server timezone', () => {
+  // 03:30 UTC on 25 Dec is 09:00 IST on 25 Dec. The summary covers 24 Dec IST.
+  const { start, end } = digestWindow(new Date('2026-12-25T03:30:00Z'));
+  assert.equal(start.toISOString(), '2026-12-23T18:30:00.000Z');
+  assert.equal(end.toISOString(), '2026-12-24T18:29:59.999Z');
 });
