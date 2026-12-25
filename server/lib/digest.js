@@ -10,6 +10,14 @@ export function digestWindow(now = new Date()) {
   return { ymd, start, end };
 }
 
+// The IST calendar day that contains `now`.
+export function istDayRange(now = new Date()) {
+  const ymd = new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const start = new Date(`${ymd}T00:00:00+05:30`);
+  const end = new Date(`${ymd}T23:59:59.999+05:30`);
+  return { ymd, start, end };
+}
+
 export async function runDigest(db, mailer, now = new Date()) {
   const { ymd, start, end } = digestWindow(now);
   const leads = db

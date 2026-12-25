@@ -106,3 +106,32 @@ test('daily summary window starts at IST midnight, whatever the server timezone'
   assert.equal(start.toISOString(), '2026-12-23T18:30:00.000Z');
   assert.equal(end.toISOString(), '2026-12-24T18:29:59.999Z');
 });
+
+
+
+test('leads today survives a server restart and resets at IST midnight', async () => {
+  let now = new Date('2026-12-25T10:00:00Z'); // 15:30 IST on 25 Dec
+  const clock = () => now;
+  const t = await startTestServer({ clock });
+  try {
+    await t.request('/api/leads', { method: 'POST', body: { name: 'A', email: 'a@mail.example', message: 'Hi' } });
+    assert.equal((await t.request('/api/stats')).body.leadsToday, 1);
+
+    // Simulate a restart: a new app instance on the same database.
+    const { createApp } = await import('../server/app.js');
+    const { createMailer } = await import('../server/lib/mailer.js');
+    const restarted = createApp({ db: t.db, mailer: createMailer(t.db, { delayMs: 5 }), clock });
+    const server = await new Promise((resolve) => {
+      const s = restarted.listen(0, () => resolve(s));
+    });
+    const stats = await fetch(`http://127.0.0.1:${server.address().port}/api/stats`).then((r) => r.json());
+    server.close();
+    assert.equal(stats.leadsToday, 1);
+
+    // The next IST day, with no new lead: the count must be 0.
+    now = new Date('2026-12-26T10:00:00Z');
+    assert.equal((await t.request('/api/stats')).body.leadsToday, 0);
+  } finally {
+    await t.close();
+  }
+});
